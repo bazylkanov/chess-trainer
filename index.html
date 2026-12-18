@@ -472,7 +472,7 @@ function status(){
   else if(busy)t=st.mode==="claude"?"Claude думает":"Компьютер думает";
   else if(view!==null)t="Вы листаете партию";
   else if(st.mode==="two")t=`Ходят ${NAMES[game.turn()]}`+(game.in_check()?" — шах!":"");
-  else if(st.mode==="online")t=!on.code?"Создайте партию или примите приглашение":!on.nr?"Подключаюсь к партии":on.role==="host"&&!on.opp?"Ждём соперника":!on.color?(on.want?"Ждём, пока вас посадят за доску":seatFree()?"Нажмите «Сесть за доску», чтобы играть":"Вы смотрите партию"):(game.turn()===on.color?"Ваш ход":"Ход соперника")+(game.in_check()?" — шах!":"")+(on.online?"":" · соперник не на странице");
+  else if(st.mode==="online")t=!on.code?"Создайте партию или примите приглашение":!on.nr?"Подключаюсь к партии":on.role==="host"&&!on.opp?"Ждём соперника":!on.color?(on.want?"Ждём, пока вас посадят за доску":seatFree()?"Нажмите «Сесть за доску», чтобы играть":"Вы смотрите партию"):!on.cpOk?"Соединяемся с соперником":(game.turn()===on.color?"Ваш ход":"Ход соперника")+(game.in_check()?" — шах!":"")+(on.online?"":" · соперник не на странице");
   else t=(game.turn()===st.human?"Ваш ход":"Ход соперника")+(game.in_check()?" — шах!":"");
   $("status").textContent=t;$("status").classList.toggle("dots",busy||(st.mode==="online"&&!!on.code&&(!on.nr||!on.online)&&!on.res&&onlineSettled&&!!room));
 }
@@ -505,7 +505,7 @@ function recordResult(){
 /* ---------- ввод: клик и перетаскивание ---------- */
 function humanTurn(){
   if(view!==null||busy||isOver())return false;
-  if(st.mode==="online")return !!(on.nr&&on.color&&on.opp&&game.turn()===on.color);
+  if(st.mode==="online")return !!(on.nr&&on.color&&on.opp&&on.cpOk&&game.turn()===on.color);
   return st.mode==="two"||game.turn()===st.human;
 }
 function legalTo(from,to){return game.moves({square:from,verbose:true}).filter(m=>m.to===to)}
@@ -876,6 +876,7 @@ function makeLink(code,isHost,onPeers,onState){
   return{
     presence:async patch=>{mine=Object.assign({},mine,patch);for(const k in mine)if(mine[k]===null)delete mine[k];send()},
     peers:list,
+    settled:()=>conns.some(c=>c.r&&c.eose),
     leave:async()=>{closed=true;clearInterval(hb);clearTimeout(fireT);for(const c of conns)try{c.r&&c.r.close()}catch(e){}}
   };
 }
@@ -945,6 +946,28 @@ function sync(peers){
   const others=peers.filter(p=>p.presence&&(p.presence.role==="host"||p.presence.role==="guest"));
   for(const p of others){const k=peerKey(p),n=p.presence.name;if(k&&typeof n==="string"&&n.trim())on.names[k]=n.trim().slice(0,20)}
   let cp=null,changed=false;
+  // У партии всегда должен быть ровно один хозяин.
+  // 1) Двое хозяев (сели одновременно): остаётся тот, у кого уже есть соперник, иначе — с меньшим ключом.
+  if(on.role==="host"){
+    const rank=(hasOpp,k)=>(hasOpp?"0":"1")+k;
+    const mine=rank(!!on.opp,myKey());
+    const rival=others.find(p=>p.presence.role==="host"&&rank(!!p.presence.opp,peerKey(p))<mine);
+    if(rival){on.role="guest";on.want=true;on.opp=null;on.host=peerKey(rival);changed=true}
+  }
+  // 2) Хозяина нет совсем (создатель открыл партию на другом устройстве, очистил браузер или ссылка старая):
+  //    тот, кто нажал «Сесть за доску», через пару секунд сам становится хозяином и сажает второго.
+  if(on.role==="guest"){
+    const hasHost=others.some(p=>p.presence.role==="host");
+    if(!hasHost&&on.want&&!on.res&&on.nr&&on.nr.settled&&on.nr.settled()){
+      if(!on.promoteAt){on.promoteAt=Date.now()+3000;const c=on.code;setTimeout(()=>{if(on.code===c&&on.nr)sync(on.nr.peers())},3100)}
+      else if(Date.now()>=on.promoteAt){
+        const best=others.map(p=>p.presence.mv).filter(x=>typeof x==="string"&&x).sort((a,b)=>b.length-a.length)[0];
+        if(best&&best.split(" ").length>game.history().length){game=gameFrom(best);vCache.k=""}
+        on.role="host";on.host=myKey();on.opp=null;on.promoteAt=0;changed=true;
+        setOnMsg("");
+      }
+    }else on.promoteAt=0;
+  }
   if(on.role==="host"){
     if(!on.opp){
       const g=others.filter(p=>p.presence.role==="guest"&&p.presence.want&&peerKey(p)!==myKey()).sort((a,b)=>a.updatedAt-b.updatedAt)[0];
@@ -963,6 +986,7 @@ function sync(peers){
     }
   }
   computeData();
+  on.cpOk=!!cp;
   on.online=!!(cp&&cp.live);
   if(cp&&(+cp.presence.r||1)===on.r){
     const p=cp.presence,before=game.history().length;
