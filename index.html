@@ -74,7 +74,10 @@ dialog[open]{animation:pop .22s cubic-bezier(.2,.9,.3,1.2)}
 #onDrawAsk{align-items:center;margin-top:8px}#onDrawAsk span{flex:1 1 100%;font-weight:700}
 .hdr{display:flex;gap:8px;align-items:center}
 .invite{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:0 max(16px,4vw) 14px;padding:12px 16px;border-radius:12px;background:#2fa36b;color:#fff;font-weight:600}
-.invite div{flex:1 1 220px}.invite .btn{flex:none;background:#fff;color:#1d1a16;border-color:#fff}
+.invite div{flex:1 1 220px;font-size:17px}.invite .btn{flex:none;background:#fff;color:#1d1a16;border-color:#fff;font-size:16px;min-height:48px}
+.invite.flash{animation:flash .5s ease-in-out 2}
+@keyframes flash{50%{transform:scale(1.03);box-shadow:0 0 0 6px rgba(47,163,107,.35)}}
+@media(prefers-reduced-motion:reduce){.invite.flash{animation:none}}
 .lobby{display:grid;gap:6px;margin-bottom:12px}
 .lobby:empty{display:none}
 .lobby button{display:flex;justify-content:space-between;gap:8px;align-items:center;text-align:left;min-height:48px;padding:6px 12px;border-radius:10px;border:1px solid var(--line);background:var(--soft);color:var(--ink);font:600 15px Manrope,sans-serif;cursor:pointer}
@@ -208,7 +211,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   </div>
 
   <div class="card" data-tab="game">
-    <span class="l">Соперник</span>
+    <span class="l" id="modeLbl">Соперник</span>
     <div class="seg" id="modeSeg">
       <button data-m="engine" aria-pressed="true">Компьютер</button>
       <button data-m="online" aria-pressed="false">С другом по ссылке</button>
@@ -427,6 +430,7 @@ function render(){
   $("hintBtn").disabled=!humanTurn();
   $("hintBtn").textContent=["Подсказка","Ещё подсказка","Показать ход","Подсказка"][hintStep]||"Подсказка";
   $("reviewBtn").hidden=!(isOver()&&Object.keys(st.marks).length);
+  {const inGame=st.mode==="online"&&!!on.code;$("modeSeg").hidden=$("modeLbl").hidden=inGame;$("newBtn").hidden=$("undoBtn").hidden=inGame}
   $("aside").dataset.tab=st.tab||"game";
   document.querySelectorAll("#tabs button").forEach(b=>{b.setAttribute("aria-pressed",b.dataset.t===(st.tab||"game"));const dt=b.querySelector(".dot");if(dt)dt.remove();
     if(b.dataset.t==="coach"&&coachDot&&st.tab!=="coach")b.insertAdjacentHTML("beforeend",'<i class="dot"></i>')});
@@ -468,7 +472,7 @@ function status(){
   else if(busy)t=st.mode==="claude"?"Claude думает":"Компьютер думает";
   else if(view!==null)t="Вы листаете партию";
   else if(st.mode==="two")t=`Ходят ${NAMES[game.turn()]}`+(game.in_check()?" — шах!":"");
-  else if(st.mode==="online")t=!on.code?"Создайте партию или примите приглашение":!on.nr?"Подключаюсь к партии":on.role==="host"&&!on.opp?"Ждём соперника":!on.color?(on.want?"Ждём, пока вас посадят за доску":"Вы смотрите партию"):!on.online?"Соперник не на странице — ждём":(game.turn()===on.color?"Ваш ход":"Ход соперника")+(game.in_check()?" — шах!":"");
+  else if(st.mode==="online")t=!on.code?"Создайте партию или примите приглашение":!on.nr?"Подключаюсь к партии":on.role==="host"&&!on.opp?"Ждём соперника":!on.color?(on.want?"Ждём, пока вас посадят за доску":seatFree()?"Нажмите «Сесть за доску», чтобы играть":"Вы смотрите партию"):!on.online?"Соперник не на странице — ждём":(game.turn()===on.color?"Ваш ход":"Ход соперника")+(game.in_check()?" — шах!":"");
   else t=(game.turn()===st.human?"Ваш ход":"Ход соперника")+(game.in_check()?" — шах!":"");
   $("status").textContent=t;$("status").classList.toggle("dots",busy||(st.mode==="online"&&!!on.code&&(!on.nr||!on.online)&&!on.res&&onlineSettled&&!!room));
 }
@@ -515,7 +519,7 @@ const board=$("board");
 board.addEventListener("click",e=>{if(e.detail!==0)return;const b=e.target.closest(".sq");if(b)tap(b.dataset.sq)}); // клавиатура
 board.addEventListener("pointerdown",e=>{
   if(e.button!==0)return;const b=e.target.closest(".sq");if(!b)return;
-  if(!humanTurn()){if(view!==null)setCoach("Сейчас вы листаете партию. Нажмите «Вернуться к игре», чтобы ходить.",undefined,false);else if(st.mode==="online"&&on.data&&!on.color)setOnMsg("Вы зритель: оба места в этой партии заняты.");return}
+  if(!humanTurn()){if(view!==null)setCoach("Сейчас вы листаете партию. Нажмите «Вернуться к игре», чтобы ходить.",undefined,false);else if(st.mode==="online"&&on.data&&!on.color){if(seatFree()){const v=$("invite");v.classList.remove("flash");void v.offsetWidth;v.classList.add("flash");window.scrollTo({top:0,behavior:"smooth"})}else if(!on.want)setOnMsg("Вы зритель: оба места в этой партии заняты.")}return}
   const sq=b.dataset.sq,p=game.get(sq);
   if(sel&&sel!==sq&&tryMove(sel,sq))return;
   if(p&&p.color===game.turn()){
@@ -1021,7 +1025,14 @@ function renderLobby(){
     const sm=document.createElement("small");sm.textContent="Открыть";b.append(t,sm);box.appendChild(b)});
 }
 $("lobby").onclick=e=>{const b=e.target.closest("button[data-code]");if(b)openGame(b.dataset.code,false)};
-function renderInvite(){$("invite").hidden=true}
+function seatFree(){return st.mode==="online"&&!!on.code&&on.role==="guest"&&!on.color&&!on.want&&!on.res&&!on.opp}
+function renderInvite(){
+  if(!seatFree()){$("invite").hidden=true;return}
+  const hn=on.names&&on.host&&on.names[on.host];
+  $("invTxt").textContent=`${hn||"Друг"} зовёт вас сыграть ${on.hostC==="w"?"чёрными":"белыми"}`;
+  $("invGo").textContent="Сесть за доску";$("invite").hidden=false;
+}
+$("invGo").onclick=()=>{$("onSeat").click();window.scrollTo({top:0,behavior:"smooth"})};
 $("onSeat").onclick=()=>{if(!on.code)return;on.want=true;publish();setOnMsg("Ждём, пока хозяин партии посадит вас…");render()};
 $("onBack").onclick=()=>{leaveOnline();game=new Chess();vCache.k="";st.marks={};st.bests={};shownOver=false;setCoach("Выберите партию из списка или создайте новую.",null,false);render()};
 $("codeGo").onclick=()=>{
