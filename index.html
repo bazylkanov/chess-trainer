@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Шахматы с тренером</title>
+<title>Шахматы Kairosh</title>
 <meta name="description" content="Шахматы в браузере: игра с компьютером четырёх уровней, с другом по ссылке или вдвоём на одном устройстве. Встроенный тренер разбирает ходы и учит думать.">
-<meta property="og:title" content="Сыграем в шахматы?">
+<meta property="og:title" content="Шахматы Kairosh — сыграем?">
 <meta property="og:description" content="Открой ссылку и нажми «Сесть за доску». Игра с другом, компьютер и тренер, который учит думать.">
 <meta name="theme-color" content="#4a2f1b">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Шахматы">
+<meta name="apple-mobile-web-app-title" content="Kairosh">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -178,7 +178,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 </style>
 </head>
 <body>
-<header><h1>Шахматы с тренером</h1></header>
+<header><h1>Шахматы Kairosh</h1></header>
 <div class="invite" id="invite" hidden><div id="invTxt"></div><button class="btn" id="invGo">Принять</button></div>
 <main>
 <section>
@@ -1280,7 +1280,7 @@ $("tabs").onclick=e=>{const b=e.target.closest("button[data-t]");if(!b)return;st
 $("onCreate").onclick=()=>{if(!room){setOnMsg(NOROOM);render();return}joinOnline(newCode(),{host:st.human,tc:st.tc})};
 $("onCopy").onclick=async()=>{
   const url=$("onLink").value;
-  if(navigator.share&&matchMedia("(pointer:coarse)").matches){try{await navigator.share({title:"Сыграем в шахматы?",text:"Сыграем в шахматы? Открой ссылку и нажми «Сесть за доску».",url});return}catch(e){}}
+  if(navigator.share&&matchMedia("(pointer:coarse)").matches){try{await navigator.share({title:"Шахматы Kairosh",text:"Сыграем в шахматы Kairosh? Открой ссылку и нажми «Сесть за доску».",url});return}catch(e){}}
   try{await navigator.clipboard.writeText(url);$("onCopy").textContent="Скопировано"}catch(e){$("onLink").select();$("onCopy").textContent="Выделено — скопируйте"}
   setTimeout(()=>$("onCopy").textContent="Поделиться",1600)};
 $("onResign").onclick=()=>{const b=$("onResign");if(b.dataset.sure){delete b.dataset.sure;b.textContent="Сдаться";on.res=on.color==="w"?"0-1":"1-0";on.why="resign";computeData();publish();render();finish()}else{b.dataset.sure=1;b.textContent="Точно сдаться?";setTimeout(()=>{delete b.dataset.sure;b.textContent="Сдаться"},3000)}};
