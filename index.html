@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Шахматы Kairosh</title>
+<meta name="app-version" content="2026-12-18.3">
 <meta name="description" content="Шахматы в браузере: игра с компьютером четырёх уровней, с другом по ссылке или вдвоём на одном устройстве. Встроенный тренер разбирает ходы и учит думать.">
 <meta property="og:title" content="Шахматы Kairosh — сыграем?">
 <meta property="og:description" content="Открой ссылку и нажми «Сесть за доску». Игра с другом, компьютер и тренер, который учит думать.">
@@ -1303,6 +1304,20 @@ function start(d){
   if(hc)joinOnline(hc,{seat:false});else render();
   if(vsAI()&&game.turn()!==st.human&&!game.game_over())aiMove(null,0);
 }
+/* ---------- автообновление: при открытии и при возврате на страницу проверяем, не вышла ли новая версия ---------- */
+const APP_VER=(document.querySelector('meta[name="app-version"]')||{}).content||"";
+let lastCheck=0;
+async function checkUpdate(){
+  if(!APP_VER||Date.now()-lastCheck<60000||drag)return;lastCheck=Date.now();
+  try{
+    const r=await fetch(location.pathname,{cache:"reload"});if(!r.ok)return;
+    const m=(await r.text()).match(/name="app-version" content="([^"]+)"/);
+    if(m&&m[1]!==APP_VER){const k="chess-upd-"+m[1];if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,"1");hot();setTimeout(()=>location.reload(),350)}
+  }catch(e){}
+}
+setTimeout(checkUpdate,1500);
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")checkUpdate()});
+
 let saved0={};try{saved0=JSON.parse(localStorage.getItem("chess-state"))||{}}catch(e){}
 if(saved0.mode==="claude")saved0.mode="engine";
 start(saved0);
