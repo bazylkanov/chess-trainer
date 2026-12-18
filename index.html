@@ -271,7 +271,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 <dialog id="promo"><p style="margin:0 0 10px;font-weight:700">Превратить пешку в:</p><div class="row" id="promoRow"></div></dialog>
 <dialog id="over"><p class="status" id="overTxt" style="margin:0 0 8px"></p><p id="overSum" style="margin:0 0 14px"></p><div class="row"><button class="btn p" id="overNew">Ещё партию</button><button class="btn g" id="overReview">Разбор партии</button><button class="btn" id="overClose">Посмотреть доску</button></div></dialog>
 
-<script src="peerjs.min.js"></script>
+<script src="nostr.bundle.js"></script>
 <script src="chess.js"></script>
 <script src="engine.js"></script>
 <script>
@@ -423,7 +423,7 @@ function render(){
     const L=LV[st.mode],c=st.lvl[st.mode];
     $("lvlSeg").innerHTML=L.map((x,i)=>`<button data-l="${i}" aria-pressed="${i===c}">${x[0]}</button>`).join("");
     $("modeNote").textContent=L[c][1]+(st.mode==="claude"&&!sample?" Если Claude недоступен, ходит встроенный движок.":"");
-  }else $("modeNote").textContent=st.mode==="online"?"Связь идёт напрямую между вашими браузерами. Подсказки, шкала оценки и подсветка угроз выключены — всё честно. Тренер разбирает только ваши ходы.":"Играйте вдвоём на одном устройстве. Тренер разбирает ходы обоих.";
+  }else $("modeNote").textContent=st.mode==="online"?"Ходы передаются через защищённые серверы и сохраняются: можно закрыть страницу и вернуться к партии позже. Подсказки, шкала оценки и подсветка угроз выключены — всё честно.":"Играйте вдвоём на одном устройстве. Тренер разбирает ходы обоих.";
   $("coachSw").setAttribute("aria-pressed",st.coach);$("coachSw").textContent=st.coach?"Включён":"Выключен";
   $("coachBody").hidden=!st.coach;$("evalBar").hidden=!st.coach||st.mode==="online";$("hintBtn").hidden=$("thrLbl").hidden=st.mode==="online";$("sndOpt").checked=st.sound;
   $("thrOpt").checked=st.threats;$("thrKey").hidden=!st.threats||st.mode==="online";
@@ -472,7 +472,7 @@ function status(){
   else if(busy)t=st.mode==="claude"?"Claude думает":"Компьютер думает";
   else if(view!==null)t="Вы листаете партию";
   else if(st.mode==="two")t=`Ходят ${NAMES[game.turn()]}`+(game.in_check()?" — шах!":"");
-  else if(st.mode==="online")t=!on.code?"Создайте партию или примите приглашение":!on.nr?"Подключаюсь к партии":on.role==="host"&&!on.opp?"Ждём соперника":!on.color?(on.want?"Ждём, пока вас посадят за доску":seatFree()?"Нажмите «Сесть за доску», чтобы играть":"Вы смотрите партию"):!on.online?"Соперник не на странице — ждём":(game.turn()===on.color?"Ваш ход":"Ход соперника")+(game.in_check()?" — шах!":"");
+  else if(st.mode==="online")t=!on.code?"Создайте партию или примите приглашение":!on.nr?"Подключаюсь к партии":on.role==="host"&&!on.opp?"Ждём соперника":!on.color?(on.want?"Ждём, пока вас посадят за доску":seatFree()?"Нажмите «Сесть за доску», чтобы играть":"Вы смотрите партию"):(game.turn()===on.color?"Ваш ход":"Ход соперника")+(game.in_check()?" — шах!":"")+(on.online?"":" · соперник не на странице");
   else t=(game.turn()===st.human?"Ваш ход":"Ход соперника")+(game.in_check()?" — шах!":"");
   $("status").textContent=t;$("status").classList.toggle("dots",busy||(st.mode==="online"&&!!on.code&&(!on.nr||!on.online)&&!on.res&&onlineSettled&&!!room));
 }
@@ -505,7 +505,7 @@ function recordResult(){
 /* ---------- ввод: клик и перетаскивание ---------- */
 function humanTurn(){
   if(view!==null||busy||isOver())return false;
-  if(st.mode==="online")return !!(on.nr&&on.color&&on.online&&on.opp&&game.turn()===on.color);
+  if(st.mode==="online")return !!(on.nr&&on.color&&on.opp&&game.turn()===on.color);
   return st.mode==="two"||game.turn()===st.human;
 }
 function legalTo(from,to){return game.moves({square:from,verbose:true}).filter(m=>m.to===to)}
@@ -807,11 +807,15 @@ $("copyBtn").onclick=async()=>{try{await navigator.clipboard.writeText(game.pgn(
 /* ---------- игра с другом по ссылке: прямое соединение браузеров (WebRTC через PeerJS) ---------- */
 const hashCode=()=>{const h=(location.hash||"").slice(1);return /^g-[a-z0-9]{8}$/.test(h)?h:null};
 const NOROOM="Не получилось загрузить модуль связи. Обновите страницу; если не поможет — проверьте интернет.";
-const PFX="chess-trainer-v1-";
+const RELAYS=["wss://relay.damus.io","wss://nos.lol","wss://relay.primal.net","wss://nostr.mom"],DTAG="chess-trainer-v1:",LIVE_MS=75000;
 let lobbyPeers=[],roomDead=false;
 let myName="";try{myName=(localStorage.getItem("chess-name")||"").slice(0,20)}catch(e){}
-me=(()=>{try{let v=localStorage.getItem("chess-me");if(!v||!/^p[a-z0-9]{6,16}$/.test(v)){v="p"+Math.random().toString(36).slice(2,12);localStorage.setItem("chess-me",v)}return v}catch(e){return "p"+Math.random().toString(36).slice(2,12)}})();
-room=typeof window.Peer==="function"?{}:null;
+const NT=window.NostrTools||null;
+let mySk=null;
+if(NT){try{const h=localStorage.getItem("chess-sk");if(h&&/^[0-9a-f]{64}$/.test(h))mySk=Uint8Array.from(h.match(/../g).map(x=>parseInt(x,16)))}catch(e){}
+  if(!mySk){mySk=NT.generateSecretKey();try{localStorage.setItem("chess-sk",[...mySk].map(x=>x.toString(16).padStart(2,"0")).join(""))}catch(e){}}
+  me=NT.getPublicKey(mySk)}
+room=NT?{}:null;
 const onlineReady=Promise.resolve().then(()=>{onlineSettled=true});
 function setOnMsg(t){$("onMsg").textContent=t||""}
 function newCode(){const a="abcdefghijkmnpqrstuvwxyz23456789";let s="g-";const r=crypto.getRandomValues(new Uint8Array(8));for(const x of r)s+=a[x%a.length];return s}
@@ -828,43 +832,51 @@ function saveGame(){
 }
 function gameFrom(mv){const g=new Chess();if(typeof mv!=="string"||!mv)return g;for(const s of mv.split(" ").slice(0,600)){if(!g.move(s))break}return g}
 
-/* Связь: хозяин партии принимает подключения, гость подключается к хозяину и переподключается сам. */
+/* Связь через публичные релеи Nostr (обычный HTTPS-порт 443, работает из любой сети).
+   Каждый игрок публикует своё последнее состояние партии как подписанное событие; релеи его хранят,
+   поэтому можно закрыть страницу и вернуться — ходы не пропадут. Подключаемся сразу к нескольким релеям. */
 function makeLink(code,isHost,onPeers,onState){
-  const conns=new Map();let mine={},closed=false,pr=null,retry=null;
-  const list=()=>[...conns.values()].filter(c=>c.open&&c._p).map(c=>({peer:c.peer,by:null,isMe:false,sameTab:false,kind:"viewer",guest:false,presence:c._p,updatedAt:c._t||0}));
-  const fire=()=>{if(!closed)onPeers({peers:list()})};
-  const sendTo=c=>{try{c.send({t:"p",p:mine})}catch(e){}};
-  const hook=c=>{
-    c.on("open",()=>{conns.set(c.peer,c);sendTo(c);fire()});
-    c.on("data",m=>{if(!m||typeof m!=="object"||m.t!=="p"||!m.p||typeof m.p!=="object"||Array.isArray(m.p))return;if(!c._t)c._t=Date.now();c._p=m.p;fire()});
-    c.on("close",()=>{if(conns.get(c.peer)===c)conns.delete(c.peer);fire();if(!isHost)schedule()});
-    c.on("error",()=>{});
+  const d=DTAG+code,map=new Map();let mine={},closed=false,lastCreated=0,lastEv=null,hb=null;
+  const conns=RELAYS.map(url=>({url,r:null,eose:false}));
+  const list=()=>[...map.values()].filter(x=>x.k!==me).map(x=>({peer:x.k,by:null,isMe:false,sameTab:false,kind:"viewer",guest:false,presence:x.p,updatedAt:x.first,live:Date.now()-x.seen<LIVE_MS}));
+  let fireT=0;const fire=()=>{if(closed)return;clearTimeout(fireT);fireT=setTimeout(()=>{if(!closed)onPeers({peers:list()})},30)};
+  const upCount=()=>conns.filter(c=>c.r).length;
+  const onEvent=(c,ev)=>{
+    if(!ev||ev.kind!==30078||typeof ev.pubkey!=="string"||!/^[0-9a-f]{64}$/.test(ev.pubkey))return;
+    if(!Array.isArray(ev.tags)||!ev.tags.some(t=>t[0]==="d"&&t[1]===d))return;
+    let p;try{p=JSON.parse(ev.content)}catch(e){return}
+    if(!p||typeof p!=="object"||Array.isArray(p))return;
+    const old=map.get(ev.pubkey),nowS=Date.now()/1000;
+    const fresh=c.eose||Math.abs(nowS-ev.created_at)*1000<LIVE_MS;
+    if(old&&old.created>ev.created_at){if(fresh&&old.created-ev.created_at<5)old.seen=Date.now();return}
+    if(old&&old.created===ev.created_at&&!fresh)return;
+    map.set(ev.pubkey,{k:ev.pubkey,p:Object.assign({},p,{k:ev.pubkey}),created:ev.created_at,first:old?old.first:Date.now(),seen:fresh?Date.now():(old?old.seen:0)});
+    fire();
   };
-  const connect=()=>{
-    if(closed||!pr||pr.destroyed||pr.disconnected)return schedule();
-    const c=pr.connect(PFX+code,{reliable:true,serialization:"json"});hook(c);
-    setTimeout(()=>{if(!c.open&&!closed){try{c.close()}catch(e){}schedule()}},9000);
-  };
-  const schedule=()=>{if(closed||retry)return;retry=setTimeout(()=>{retry=null;if(![...conns.values()].some(c=>c.open))connect()},2500)};
-  const start=()=>{
+  const open=async c=>{
     if(closed)return;
-    try{pr=isHost?new Peer(PFX+code,{debug:0}):new Peer({debug:0})}catch(e){onState("fail");return}
-    pr.on("open",()=>{onState("ok");if(!isHost)connect()});
-    if(isHost)pr.on("connection",c=>hook(c));
-    pr.on("disconnected",()=>{if(!closed){onState("reconnect");setTimeout(()=>{try{if(!pr.destroyed)pr.reconnect()}catch(e){}},1500)}});
-    pr.on("error",e=>{
-      const t=e&&e.type;
-      if(t==="peer-unavailable")schedule();
-      else if(t==="unavailable-id"){try{pr.destroy()}catch(_){}onState("busy");setTimeout(start,4000)}
-      else if(t==="network"||t==="server-error"||t==="socket-error"||t==="socket-closed"){onState("reconnect");setTimeout(()=>{if(closed)return;try{pr.destroyed?start():pr.reconnect()}catch(_){start()}},3000)}
-      else if(t==="browser-incompatible"){onState("fail")}
-    });
+    try{
+      const r=await Promise.race([NT.Relay.connect(c.url),new Promise((_,j)=>setTimeout(()=>j(new Error("timeout")),9000))]);
+      if(closed){try{r.close()}catch(e){}return}
+      c.r=r;c.eose=false;
+      r.onclose=()=>{if(c.r===r)c.r=null;onState(upCount()?"ok":"reconnect");if(!closed)setTimeout(()=>open(c),4000)};
+      r.subscribe([{kinds:[30078],"#d":[d]}],{onevent:ev=>onEvent(c,ev),oneose:()=>{c.eose=true;fire()}});
+      if(lastEv)r.publish(lastEv).catch(()=>{});
+      onState("ok");
+    }catch(e){c.r=null;if(!closed){if(!upCount())onState("reconnect");setTimeout(()=>open(c),6000)}}
   };
-  start();
+  const send=()=>{
+    if(closed)return;
+    const now=Math.floor(Date.now()/1000);lastCreated=Math.max(now,lastCreated+1);
+    try{lastEv=NT.finalizeEvent({kind:30078,created_at:lastCreated,tags:[["d",d]],content:JSON.stringify(mine)},mySk)}catch(e){return}
+    for(const c of conns)if(c.r)c.r.publish(lastEv).catch(()=>{});
+  };
+  conns.forEach(open);
+  hb=setInterval(()=>{send();fire()},30000);
   return{
-    presence:async patch=>{mine=Object.assign({},mine,patch);for(const k in mine)if(mine[k]===null)delete mine[k];for(const c of conns.values())if(c.open)sendTo(c)},
+    presence:async patch=>{mine=Object.assign({},mine,patch);for(const k in mine)if(mine[k]===null)delete mine[k];send()},
     peers:list,
-    leave:async()=>{closed=true;clearTimeout(retry);try{pr&&pr.destroy()}catch(e){}}
+    leave:async()=>{closed=true;clearInterval(hb);clearTimeout(fireT);for(const c of conns)try{c.r&&c.r.close()}catch(e){}}
   };
 }
 
@@ -903,10 +915,8 @@ async function joinOnline(code,opts){
   if(!room){setOnMsg(NOROOM);render();return}
   on.nr=makeLink(code,on.role==="host",ch=>{if(on.code===code)sync(ch.peers)},s=>{
     if(on.code!==code)return;on.link=s;
-    if(s==="busy")setOnMsg("Эта партия уже открыта в другой вкладке. Закройте её — подключусь автоматически.");
-    else if(s==="reconnect")setOnMsg("Связь прервалась — переподключаюсь…");
-    else if(s==="fail")setOnMsg("Этот браузер не поддерживает прямое соединение. Попробуйте Chrome или Safari последней версии.");
-    else if(s==="ok"&&/^(Связь|Эта партия)/.test($("onMsg").textContent))setOnMsg("");
+    if(s==="reconnect")setOnMsg("Связь прервалась — переподключаюсь…");
+    else if(s==="ok"&&/^Связь/.test($("onMsg").textContent))setOnMsg("");
     if(s==="ok")publish();render()});
   publish();render();
 }
@@ -953,7 +963,7 @@ function sync(peers){
     }
   }
   computeData();
-  on.online=!!cp;
+  on.online=!!(cp&&cp.live);
   if(cp&&(+cp.presence.r||1)===on.r){
     const p=cp.presence,before=game.history().length;
     const theirColor=on.role==="host"?other(on.hostC):on.hostC;
@@ -991,7 +1001,7 @@ function renderOnline(){
   if(seatBtn)$("onSeat").textContent=`Сесть за доску ${on.hostC==="w"?"чёрными":"белыми"} и начать`;
   $("onCode").textContent="Код партии: "+on.code.slice(2);
   $("onLink").value=location.origin+location.pathname+"#"+on.code;
-  const playing=!!(on.color&&on.online&&!isOver()&&on.opp);
+  const playing=!!(on.color&&!isOver()&&on.opp);
   $("onActs").hidden=!playing;
   $("onDraw").disabled=on.offer===on.color;$("onDraw").textContent=on.offer===on.color?"Ничья предложена":"Предложить ничью";
   $("onDrawAsk").hidden=!(playing&&on.theirOffer&&on.theirOffer!==on.color&&on.declined!==game.history().length);
@@ -1006,9 +1016,9 @@ function renderOnline(){
   });
   const msg=$("onMsg").textContent;
   if(!on.res&&!msg){
-    if(on.role==="host"&&!on.opp)setOnMsg("Отправьте другу ссылку — он откроет её и нажмёт «Сесть за доску». Не закрывайте эту страницу, пока ждёте.");
+    if(on.role==="host"&&!on.opp)setOnMsg("Отправьте другу ссылку — он откроет её и нажмёт «Сесть за доску». Как только он сядет, здесь появится его имя и можно ходить.");
     else if(on.role==="guest"&&on.want&&!on.color&&on.online&&on.opp)setOnMsg("Оба места уже заняты — вы смотрите партию.");
-    else if(on.role==="guest"&&!on.online&&on.link==="ok")setOnMsg("Хозяин партии сейчас не на странице. Как только он её откроет, всё подключится само.");
+    else if(on.role==="guest"&&on.want&&!on.color&&!on.online&&on.link==="ok")setOnMsg("Хозяин партии сейчас не на странице. Как только он её откроет, он посадит вас за доску автоматически.");
   }
   if(msg&&on.color&&on.online&&on.opp&&/^(Отправьте|Хозяин)/.test(msg))setOnMsg("");
   if(msg&&on.online&&/^Хозяин/.test(msg))setOnMsg("");
