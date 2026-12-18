@@ -85,6 +85,24 @@ dialog[open]{animation:pop .22s cubic-bezier(.2,.9,.3,1.2)}
 .lobby small.my{color:#2fa36b}
 .sub{font-size:14px;font-weight:700;color:var(--mute);margin:4px 0}
 .warn{background:light-dark(#fdecea,#3a1f1b);color:var(--ink);border-radius:10px;padding:10px 12px;font-size:14px;margin:0 0 10px}
+.prow{display:flex;align-items:center;gap:10px}
+.prow .cap-row{flex:1}
+.clock{flex:none;font:700 20px/1 Manrope,system-ui,sans-serif;font-variant-numeric:tabular-nums;padding:8px 12px;border-radius:10px;background:var(--panel);border:1px solid var(--line);color:var(--mute);min-width:84px;text-align:center}
+.clock.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.clock.low{color:var(--bad)}.clock.on.low{background:var(--bad);color:#fff;border-color:var(--bad)}
+.chat{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+.chatlog{max-height:200px;overflow:auto;display:flex;flex-direction:column;gap:6px;margin-bottom:8px}
+.chatlog:empty::before{content:"Здесь будут ваши сообщения";color:var(--mute);font-size:14px}
+.msg{max-width:85%;padding:6px 10px;border-radius:12px;background:var(--soft);overflow-wrap:anywhere;font-size:15px}
+.msg.me{align-self:flex-end;background:#2fa36b;color:#fff}
+.msg b{display:block;font-size:12px;opacity:.75}
+.quick{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:6px}
+.quick button{flex:none;min-height:36px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--ink);font:600 14px Manrope,sans-serif;cursor:pointer}
+.badge{display:inline-block;min-width:20px;padding:0 6px;border-radius:999px;background:var(--acc);color:#fff;font-size:12px;text-align:center;margin-left:6px}
+.toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:60;max-width:min(92vw,420px);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.3);font-weight:600;cursor:pointer;overflow-wrap:anywhere}
+@media(min-width:901px){.toast{bottom:24px}}
+.pz-task{font:600 20px/1.25 Fraunces,Georgia,serif;margin:0 0 6px}
+.pz-ok{color:var(--good)}
 .tabs{display:none}
 @media(max-width:900px){
  .tabs{display:flex;gap:4px;position:fixed;left:0;right:0;bottom:0;z-index:40;background:var(--panel);border-top:1px solid var(--line);padding:6px 8px calc(6px + env(safe-area-inset-bottom,0px))}
@@ -164,12 +182,12 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 <div class="invite" id="invite" hidden><div id="invTxt"></div><button class="btn" id="invGo">Принять</button></div>
 <main>
 <section>
-  <div class="cap-row" id="capTop" aria-label="Фигуры, взятые верхним игроком"></div>
+  <div class="prow"><div class="cap-row" id="capTop" aria-label="Фигуры, взятые верхним игроком"></div><div class="clock" id="clkTop" hidden></div></div>
   <div class="wrap">
     <div id="evalBar" role="img" aria-label="Шкала оценки"><div id="evalFill" style="height:50%"></div><div id="evalTxt" class="w">0.0</div></div>
     <div class="bwrap"><div id="board" role="grid" aria-label="Шахматная доска"></div></div>
   </div>
-  <div class="cap-row" id="capBot" aria-label="Фигуры, взятые нижним игроком"></div>
+  <div class="prow"><div class="cap-row" id="capBot" aria-label="Фигуры, взятые нижним игроком"></div><div class="clock" id="clkBot" hidden></div></div>
   <div class="nav" id="nav">
     <button id="navFirst" aria-label="К началу партии">«</button>
     <button id="navPrev" aria-label="Предыдущий ход">‹</button>
@@ -211,11 +229,18 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   </div>
 
   <div class="card" data-tab="game">
-    <span class="l" id="modeLbl">Соперник</span>
+    <span class="l" id="modeLbl">Режим</span>
     <div class="seg" id="modeSeg">
       <button data-m="engine" aria-pressed="true">Компьютер</button>
       <button data-m="online" aria-pressed="false">С другом по ссылке</button>
       <button data-m="two" aria-pressed="false">Вдвоём</button>
+      <button data-m="puzzle" aria-pressed="false">Задачи</button>
+    </div>
+    <div id="pzBox" hidden>
+      <p class="pz-task" id="pzTask"></p>
+      <p class="note" id="pzSrc" style="margin:0 0 12px"></p>
+      <div class="row"><button class="btn g" id="pzHint">Подсказка</button><button class="btn" id="pzShow">Показать решение</button><button class="btn p" id="pzNext">Следующая задача</button></div>
+      <p class="stats" id="pzStats"></p>
     </div>
     <div id="onlineBox" hidden>
       <p class="warn" id="onWarn" hidden></p>
@@ -234,6 +259,12 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
         <div class="linkrow"><input id="onLink" readonly aria-label="Ссылка на партию"><button class="btn" id="onCopy">Поделиться</button></div>
         <div class="row" id="onActs"><button class="btn" id="onResign">Сдаться</button><button class="btn" id="onDraw">Предложить ничью</button></div>
         <div class="row" id="onDrawAsk" hidden><span>Соперник предлагает ничью</span><button class="btn g" id="onDrawYes">Принять</button><button class="btn" id="onDrawNo">Отклонить</button></div>
+        <div class="chat" id="chatBox" hidden>
+          <span class="l">Чат с соперником<b class="badge" id="chatBadge" hidden></b></span>
+          <div class="chatlog" id="chatLog" aria-live="polite"></div>
+          <div class="quick" id="chatQuick"></div>
+          <div class="linkrow"><input id="chatIn" maxlength="200" placeholder="Написать сопернику" autocomplete="off" enterkeyhint="send" aria-label="Сообщение сопернику"><button class="btn" id="chatSend">Отправить</button></div>
+        </div>
         <div class="row" style="margin-top:8px"><button class="btn" id="onBack">Выйти из партии</button></div>
       </div>
       <p class="note" id="onMsg" aria-live="polite"></p>
@@ -248,6 +279,10 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
         <button data-c="w" aria-pressed="true">Белыми</button>
         <button data-c="b" aria-pressed="false">Чёрными</button>
       </div>
+    </div>
+    <div id="tcBox">
+      <span class="l">Время на партию</span>
+      <div class="seg" id="tcSeg"></div>
     </div>
     <div class="row">
       <button class="btn p" id="newBtn">Новая партия</button>
@@ -267,6 +302,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   </div>
 </aside>
 </main>
+<div class="toast" id="toast" hidden role="status"></div>
 <nav class="tabs" id="tabs" aria-label="Разделы"><button data-t="game">Игра</button><button data-t="coach">Тренер</button><button data-t="moves">Ходы</button></nav>
 <dialog id="promo"><p style="margin:0 0 10px;font-weight:700">Превратить пешку в:</p><div class="row" id="promoRow"></div></dialog>
 <dialog id="over"><p class="status" id="overTxt" style="margin:0 0 8px"></p><p id="overSum" style="margin:0 0 14px"></p><div class="row"><button class="btn p" id="overNew">Ещё партию</button><button class="btn g" id="overReview">Разбор партии</button><button class="btn" id="overClose">Посмотреть доску</button></div></dialog>
@@ -299,11 +335,21 @@ const LV={
 };
 const VERD={best:["Лучший ход","v-best","!"],good:["Хороший ход","v-good",""],ok:["Неплохо","v-ok",""],inacc:["Неточность","v-inacc","?!"],mist:["Ошибка","v-mist","?"],blun:["Зевок","v-blun","??"]};
 let game=new Chess(),sel=null,busy=false,token=0,ctrl=null,coachCtrl=null,sample=null,samplePromise=null,hintStep=0,hintData=null,view=null,drag=null,shownOver=false;
-let st={mode:"engine",human:"w",flip:false,say:"",lvl:{claude:1,engine:1},coach:true,threats:false,marks:{},bests:{},recorded:false,sound:true,code:"",tab:"game"};
+let st={mode:"engine",human:"w",flip:false,say:"",lvl:{claude:1,engine:1},coach:true,threats:false,marks:{},bests:{},recorded:false,sound:true,code:"",tab:"game",tc:"none",clock:null,pzId:""};
+/* ---------- шахматные часы ---------- */
+const TCS=[["none","Без часов"],["3+2","3+2"],["5+3","5+3"],["10+5","10+5"],["15+10","15+10"]];
+const tcParse=k=>{const m=/^(\d{1,2})\+(\d{1,2})$/.exec(k||"");return m?{base:+m[1]*60000,inc:+m[2]*1000}:null};
+const newClock=tc=>tc?{base:tc.base,inc:tc.inc,left:{w:tc.base,b:tc.base},ts:0,flag:""}:null;
+function curClock(){return st.mode==="online"?(on.clock||null):(st.mode==="engine"||st.mode==="two")?st.clock:null}
+function clockLeft(c,color){if(!c)return 0;let v=c.left[color];if(c.ts&&game.turn()===color&&!isOverNoClock())v-=Date.now()-c.ts;return v}
+// после хода цвета color: списать потраченное время, добавить прибавку, запустить часы соперника
+function clockOnMove(c,color,pliesAfter){if(!c||c.flag)return;const now=Date.now();if(c.ts){c.left[color]=c.left[color]-(now-c.ts)+c.inc}c.ts=pliesAfter>=2?now:0}
+const fmtClock=ms=>{ms=Math.max(0,ms);if(ms<10000)return (Math.floor(ms/100)/10).toFixed(1);const s=Math.ceil(ms/1000);return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")};
 const vsAI=()=>st.mode==="claude"||st.mode==="engine";
 const ART_URL="https://claude.ai/artifact/Vy7g8La1M8HJxEg5YPpegb";
 let room=null,user=null,me=null,myPeer=null,on={code:null},coachDot=false,onlineSettled=false;const BASE_TITLE=document.title;
-function isOver(){return game.game_over()||(st.mode==="online"&&!!(on.data&&on.data.result))}
+function isOverNoClock(){return game.game_over()||(st.mode==="online"&&!!(on.data&&on.data.result))}
+function isOver(){return isOverNoClock()||(st.mode!=="online"&&!!(st.clock&&st.clock.flag))}
 
 /* ---------- анимация и звук ---------- */
 let pendingAnim=null,ac=null;const RM=matchMedia("(prefers-reduced-motion: reduce)");
@@ -371,13 +417,13 @@ function threats(g){
 
 /* ---------- отрисовка ---------- */
 const files="abcdefgh";
-function bottomColor(){const base=st.mode==="two"?"w":st.mode==="online"?(on.color||"w"):st.human;return st.flip?(base==="w"?"b":"w"):base}
+function bottomColor(){const base=st.mode==="two"?"w":st.mode==="online"?(on.color||"w"):st.mode==="puzzle"?(pz&&pz.side||"w"):st.human;return st.flip?(base==="w"?"b":"w"):base}
 function render(){
   const g=shown(),live=view===null,bc=bottomColor(),last=g.history({verbose:true}).slice(-1)[0];
   const legal=live&&sel?game.moves({square:sel,verbose:true}):[];
   let chk=null;if(g.in_check()){const b=g.board();for(let r=0;r<8;r++)for(let f=0;f<8;f++){const x=b[r][f];if(x&&x.type==="k"&&x.color===g.turn())chk=files[f]+(8-r)}}
   const hintSq=live&&hintStep>=2&&hintData?[hintData.from].concat(hintStep>=3?[hintData.to]:[]):[];
-  const thr=st.coach&&st.threats&&st.mode!=="online"&&!g.game_over()&&(!live||st.mode==="two"||g.turn()===st.human||busy)?threats(g):{risk:[],chance:[]};
+  const thr=st.coach&&st.threats&&st.mode!=="online"&&st.mode!=="puzzle"&&!g.game_over()&&(!live||st.mode==="two"||g.turn()===st.human||busy)?threats(g):{risk:[],chance:[]};
   let h="";
   for(let i=0;i<8;i++)for(let j=0;j<8;j++){
     const r=bc==="w"?8-i:i+1,f=bc==="w"?j:7-j,sq=files[f]+r,p=g.get(sq);
@@ -413,27 +459,30 @@ function render(){
   $("navFirst").disabled=$("navPrev").disabled=cur===0;$("navNext").disabled=$("navLast").disabled=live;
   $("navTxt").textContent=live?`Ход ${Math.ceil(hs.length/2)} · позиция на доске текущая`:`Просмотр: ${view===0?"начальная позиция":"после "+Math.ceil(view/2)+". "+(view%2?"":"… ")+hs[view-1]}`;
   $("navLive").hidden=live;
-  status();evalBar(g);
+  status();evalBar(g);renderClocks();
   $("undoBtn").disabled=hs.length===0||st.mode==="online";
   document.querySelectorAll("#modeSeg button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.m===st.mode));
   document.querySelectorAll("#colorSeg button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.c===st.human));
-  $("colorBox").hidden=st.mode==="two"||(st.mode==="online"&&!!on.code);$("lvlBox").hidden=!vsAI();$("onlineBox").hidden=st.mode!=="online";
+  $("colorBox").hidden=st.mode==="two"||st.mode==="puzzle"||(st.mode==="online"&&!!on.code);$("lvlBox").hidden=!vsAI();$("onlineBox").hidden=st.mode!=="online";
+  $("pzBox").hidden=st.mode!=="puzzle";$("tcBox").hidden=st.mode==="puzzle"||(st.mode==="online"&&!!on.code);
+  $("tcSeg").innerHTML=TCS.map(([k,l])=>`<button data-tc="${k}" aria-pressed="${k===st.tc}">${l}</button>`).join("");
   $("sayBox").hidden=st.mode!=="claude";
   if(vsAI()){
     const L=LV[st.mode],c=st.lvl[st.mode];
     $("lvlSeg").innerHTML=L.map((x,i)=>`<button data-l="${i}" aria-pressed="${i===c}">${x[0]}</button>`).join("");
     $("modeNote").textContent=L[c][1]+(st.mode==="claude"&&!sample?" Если Claude недоступен, ходит встроенный движок.":"");
-  }else $("modeNote").textContent=st.mode==="online"?"Ходы передаются через защищённые серверы и сохраняются: можно закрыть страницу и вернуться к партии позже. Подсказки, шкала оценки и подсветка угроз выключены — всё честно.":"Играйте вдвоём на одном устройстве. Тренер разбирает ходы обоих.";
+  }else $("modeNote").textContent=st.mode==="puzzle"?"Задачи собираются из ваших ошибок: каждый зевок и ошибка, найденные тренером, превращаются в позицию, где нужно найти лучший ход. Плюс стартовый набор матов в 1 ход.":st.mode==="online"?"Ходы передаются через защищённые серверы и сохраняются: можно закрыть страницу и вернуться к партии позже. Подсказки, шкала оценки и подсветка угроз выключены — всё честно.":"Играйте вдвоём на одном устройстве. Тренер разбирает ходы обоих.";
   $("coachSw").setAttribute("aria-pressed",st.coach);$("coachSw").textContent=st.coach?"Включён":"Выключен";
-  $("coachBody").hidden=!st.coach;$("evalBar").hidden=!st.coach||st.mode==="online";$("hintBtn").hidden=$("thrLbl").hidden=st.mode==="online";$("sndOpt").checked=st.sound;
+  $("coachBody").hidden=!st.coach;$("evalBar").hidden=!st.coach||st.mode==="online"||st.mode==="puzzle";$("hintBtn").hidden=$("thrLbl").hidden=st.mode==="online"||st.mode==="puzzle";$("sndOpt").checked=st.sound;
   $("thrOpt").checked=st.threats;$("thrKey").hidden=!st.threats||st.mode==="online";
   $("hintBtn").disabled=!humanTurn();
   $("hintBtn").textContent=["Подсказка","Ещё подсказка","Показать ход","Подсказка"][hintStep]||"Подсказка";
   $("reviewBtn").hidden=!(isOver()&&Object.keys(st.marks).length);
-  {const inGame=st.mode==="online"&&!!on.code;$("modeSeg").hidden=$("modeLbl").hidden=inGame;$("newBtn").hidden=$("undoBtn").hidden=inGame}
+  {const inGame=st.mode==="online"&&!!on.code;$("modeSeg").hidden=$("modeLbl").hidden=inGame;$("newBtn").hidden=$("undoBtn").hidden=inGame||st.mode==="puzzle"}
+  if(st.mode==="puzzle")renderPuzzle();
   $("aside").dataset.tab=st.tab||"game";
   document.querySelectorAll("#tabs button").forEach(b=>{b.setAttribute("aria-pressed",b.dataset.t===(st.tab||"game"));const dt=b.querySelector(".dot");if(dt)dt.remove();
-    if(b.dataset.t==="coach"&&coachDot&&st.tab!=="coach")b.insertAdjacentHTML("beforeend",'<i class="dot"></i>')});
+    if((b.dataset.t==="coach"&&coachDot&&st.tab!=="coach")||(b.dataset.t==="game"&&st.tab!=="game"&&chatUnread()>0))b.insertAdjacentHTML("beforeend",'<i class="dot"></i>')});
   const myTurnOnline=st.mode==="online"&&humanTurn();
   document.title=myTurnOnline?"● Ваш ход — "+BASE_TITLE:BASE_TITLE;
   tally();stats();renderOnline();renderInvite();hot();
@@ -463,7 +512,10 @@ function tally(){
 }
 function status(){
   let t;const d=st.mode==="online"?on.data:null;
-  if(d&&d.result)t=d.reason==="resign"?(d.result==="1-0"?"Чёрные сдались — победили белые":"Белые сдались — победили чёрные"):"Ничья по соглашению";
+  const lc=st.mode!=="online"?curClock():null;
+  if(st.mode==="puzzle")t=!pz?"Задачи":pz.done?(pz.shown?"Решение показано":"Задача решена!"):busy?"Проверяю ход":`${game.turn()==="w"?"Белые":"Чёрные"}: ${pz.type==="mate1"?"мат в 1 ход":"найдите лучший ход"}`;
+  else if(d&&d.result)t=d.reason==="resign"?(d.result==="1-0"?"Чёрные сдались — победили белые":"Белые сдались — победили чёрные"):d.reason==="time"?(d.result==="1-0"?"Время чёрных вышло — победили белые":"Время белых вышло — победили чёрные"):"Ничья по соглашению";
+  else if(lc&&lc.flag)t=lc.flag==="w"?"Время белых вышло — победили чёрные":"Время чёрных вышло — победили белые";
   else if(game.in_checkmate())t=`Мат! Победили ${game.turn()==="w"?"чёрные":"белые"}`;
   else if(game.in_stalemate())t="Пат — ничья";
   else if(game.in_threefold_repetition())t="Троекратное повторение — ничья";
@@ -495,15 +547,17 @@ function stats(){
   $("stats").textContent=`Ваш счёт против ${st.mode==="claude"?"Claude":"компьютера"} (${LV[st.mode][st.lvl[st.mode]][0].toLowerCase()}): побед ${s.w}, ничьих ${s.d}, поражений ${s.l}.`;
 }
 function recordResult(){
-  if(st.recorded||!vsAI()||!game.game_over())return;
+  if(st.recorded||!vsAI()||!isOver())return;
   st.recorded=true;
   const all=loadStats(),k=st.mode+"-"+st.lvl[st.mode],s=all[k]||{w:0,d:0,l:0};
-  if(game.in_checkmate())game.turn()===st.human?s.l++:s.w++;else s.d++;
+  if(st.clock&&st.clock.flag)st.clock.flag===st.human?s.l++:s.w++;
+  else if(game.in_checkmate())game.turn()===st.human?s.l++:s.w++;else s.d++;
   all[k]=s;try{localStorage.setItem(SKEY,JSON.stringify(all))}catch(e){}
 }
 
 /* ---------- ввод: клик и перетаскивание ---------- */
 function humanTurn(){
+  if(st.mode==="puzzle")return view===null&&!busy&&!!pz&&!pz.done;
   if(view!==null||busy||isOver())return false;
   if(st.mode==="online")return !!(on.nr&&on.color&&on.opp&&on.cpOk&&game.turn()===on.color);
   return st.mode==="two"||game.turn()===st.human;
@@ -556,8 +610,10 @@ function askPromo(from,to,dragged){
 
 /* ---------- ход игрока и тренер ---------- */
 async function play(m,dragged){
+  if(st.mode==="puzzle")return pzMove(m,dragged);
   const fenBefore=game.fen(),ply=game.history().length,hinted=hintStep;
   const mv=game.move(m);if(!mv)return;
+  clockOnMove(curClock(),mv.color,game.history().length);
   sel=null;hintStep=0;hintData=null;pendingAnim=Object.assign({},mv,{noSlide:!!dragged});
   const my=token,aiNext=vsAI()&&!game.game_over();
   if(aiNext)busy=true;
@@ -570,6 +626,7 @@ async function play(m,dragged){
     if(my!==token)return;
     if(an){
       st.marks[ply]=classify(an);st.bests[ply]=an.best;
+      if(st.marks[ply]==="mist"||st.marks[ply]==="blun")pzAddMistake(fenBefore,mv.san,an.best,st.marks[ply]);
       evals[game.fen()]=fenBefore.split(" ")[1]==="w"?an.playedScore:-an.playedScore;
       setCoach(localTip(an,st.marks[ply]),st.marks[ply],false);render();
     }else setCoach("Не получилось разобрать этот ход.",null,false);
@@ -677,7 +734,7 @@ async function aiMove(an,hinted){
   }
   if(my!==token)return;
   if(st.coach&&an&&coachText)setCoach(coachText,st.marks[ply],false);
-  busy=false;pendingAnim=game.move(san);
+  busy=false;pendingAnim=game.move(san);if(pendingAnim)clockOnMove(curClock(),pendingAnim.color,game.history().length);
   if(st.mode==="claude")setSay(`${san}. ${note}`.trim());
   render();
   if(game.game_over()){finish();return}
@@ -779,25 +836,31 @@ document.addEventListener("keydown",e=>{
 function stopAi(){token++;busy=false;if(ctrl)try{ctrl.abort()}catch(e){}if(coachCtrl)try{coachCtrl.abort()}catch(e){}resetWorker();hintStep=0;hintData=null}
 function newGame(){
   if(st.mode==="online"){leaveOnline();}
+  if(st.mode==="puzzle"){pzStart(pzPick());return}
   stopAi();game=new Chess();sel=null;view=null;st.flip=false;st.marks={};st.bests={};st.recorded=false;shownOver=false;
+  st.clock=(st.mode==="engine"||st.mode==="two")?newClock(tcParse(st.tc)):null;
   if(st.mode==="claude")setSay(st.human==="w"?"Новая партия! Я играю чёрными, ваш ход.":"Новая партия! Я играю белыми, начинаю.");
   setCoach("Новая партия. Перед каждым ходом пройдитесь по четырём вопросам ниже — это и есть привычка думать.",null,false);
   render();if(vsAI()&&game.turn()!==st.human)aiMove(null,0);
 }
 $("newBtn").onclick=newGame;$("overNew").onclick=()=>{$("over").close();st.mode==="online"?rematch():newGame()};$("overClose").onclick=()=>$("over").close();
 $("undoBtn").onclick=()=>{
-  if(st.mode==="online")return;
+  if(st.mode==="online"||st.mode==="puzzle")return;
   const wasBusy=busy;stopAi();sel=null;view=null;shownOver=false;
+  if(st.clock){st.clock.flag="";}
   const pop=()=>{game.undo();const n=game.history().length;delete st.marks[n];delete st.bests[n]};
   if(st.mode==="two")pop();
   else{if(!wasBusy||game.turn()===st.human)pop();while(game.history().length&&game.turn()!==st.human)pop()}
   if(st.mode==="claude")setSay("Ход отменён. Думайте спокойно.");
   setCoach("Ход отменён. Попробуйте найти что-то лучше — пройдитесь по вопросам ниже.",null,false);
+  if(st.clock)st.clock.ts=game.history().length>=2?Date.now():0;
   render();if(vsAI()&&game.turn()!==st.human&&!game.game_over())aiMove(null,0);
 };
 $("flipBtn").onclick=()=>{st.flip=!st.flip;render()};
 $("modeSeg").onclick=e=>{const b=e.target.closest("button");if(!b||b.dataset.m===st.mode)return;if(st.mode==="online")leaveOnline();st.mode=b.dataset.m;newGame()};
 $("colorSeg").onclick=e=>{const b=e.target.closest("button");if(!b||b.dataset.c===st.human)return;st.human=b.dataset.c;newGame()};
+$("tcSeg").onclick=e=>{const b=e.target.closest("button[data-tc]");if(!b||b.dataset.tc===st.tc)return;st.tc=b.dataset.tc;
+  if((st.mode==="engine"||st.mode==="two")&&game.history().length>0&&!isOver()){setCoach("Новое время начнёт действовать со следующей партии — нажмите «Новая партия».",null,false);render()}else if(st.mode==="engine"||st.mode==="two")newGame();else render()};
 $("lvlSeg").onclick=e=>{const b=e.target.closest("button");if(!b)return;st.lvl[st.mode]=+b.dataset.l;render()};
 $("coachSw").onclick=()=>{st.coach=!st.coach;render()};
 $("thrOpt").onchange=e=>{st.threats=e.target.checked;render()};
@@ -826,7 +889,7 @@ const LKEY=()=>"chess-online-v1:"+(me||"anon");
 function loadGames(){try{const v=JSON.parse(localStorage.getItem(LKEY()));return v&&typeof v==="object"?v:{}}catch(e){return{}}}
 function saveGame(){
   if(!on.code)return;const all=loadGames();
-  all[on.code]={role:on.role,c:on.hostC,r:on.r,mv:game.history().join(" "),res:on.res,why:on.why,opp:on.opp,host:on.host,want:on.want,names:on.names||{},t:Date.now()};
+  all[on.code]={role:on.role,c:on.hostC,r:on.r,mv:game.history().join(" "),res:on.res,why:on.why,opp:on.opp,host:on.host,want:on.want,names:on.names||{},t:Date.now(),tc:on.tc||"",clk:on.clock||null,chat:(on.chat||[]).slice(-30),readT:on.readT||0};
   Object.keys(all).sort((a,b)=>all[b].t-all[a].t).slice(8).forEach(k=>delete all[k]);
   try{localStorage.setItem(LKEY(),JSON.stringify(all))}catch(e){}
 }
@@ -883,14 +946,15 @@ function makeLink(code,isHost,onPeers,onState){
 
 function publish(){
   if(!on.nr)return;
-  const p={role:on.role,k:myKey(),name:myName,r:on.r,mv:game.history().join(" "),res:on.res,why:on.why,offer:on.offer,rm:on.rm};
+  const p={role:on.role,k:myKey(),name:myName,r:on.r,mv:game.history().join(" "),res:on.res,why:on.why,offer:on.offer,rm:on.rm,
+    tc:on.tc||"",tl:on.clock&&on.color?Math.round(on.clock.left[on.color]):null,tn:game.history().length,ch:(on.chat||[]).slice(-15)};
   if(on.role==="host"){p.c=on.hostC;p.opp=on.opp||""}else p.want=!!on.want;
   on.nr.presence(p).catch(()=>{});saveGame();
 }
 function lobbyPublish(){}
 function resetRound(){
   game=new Chess();vCache.k="";sel=null;view=null;st.marks={};st.bests={};shownOver=false;
-  on.res="";on.why="";on.offer="";on.rm=0;on.declined=-1;
+  on.res="";on.why="";on.offer="";on.rm=0;on.declined=-1;on.clock=newClock(tcParse(on.tc));
   if($("over").open)$("over").close();setOnMsg("");
   setCoach("Новая партия с другом. Подсказки выключены, но после каждого вашего хода я скажу, насколько он был хорош.",null,false);
 }
@@ -907,7 +971,9 @@ async function joinOnline(code,opts){
   game=new Chess();sel=null;view=null;st.marks={};st.bests={};st.flip=false;shownOver=false;vCache.k="";
   on={code,nr:null,role:opts.host?"host":(saved&&saved.role)||"guest",hostC:opts.host||(saved&&saved.c)||"w",r:(saved&&+saved.r)||1,
     res:(saved&&saved.res)||"",why:(saved&&saved.why)||"",opp:(saved&&saved.opp)||null,host:(saved&&saved.host)||null,
-    want:!!(opts.host||opts.seat||(saved&&saved.want)),offer:"",rm:0,declined:-1,online:false,color:null,data:null,link:"",names:(saved&&saved.names)||{}};
+    want:!!(opts.host||opts.seat||(saved&&saved.want)),offer:"",rm:0,declined:-1,online:false,color:null,data:null,link:"",names:(saved&&saved.names)||{},
+    tc:opts.host?(tcParse(opts.tc)?opts.tc:""):(saved&&saved.tc)||"",clock:null,chat:(saved&&Array.isArray(saved.chat)?saved.chat:[]),oppChat:[],readT:(saved&&+saved.readT)||0,toastT:0};
+  on.clock=(saved&&saved.clk&&saved.clk.left&&!opts.host)?saved.clk:newClock(tcParse(on.tc));
   if(saved&&saved.mv&&!opts.host)game=gameFrom(saved.mv);
   if(on.role==="host")on.host=myKey();
   if(hashCode()!==code)try{history.replaceState(null,"","#"+code)}catch(e){location.hash=code}
@@ -981,6 +1047,7 @@ function sync(peers){
       const hp=cp.presence;on.host=peerKey(cp);
       if(hp.c==="w"||hp.c==="b")on.hostC=hp.c;
       on.opp=typeof hp.opp==="string"&&hp.opp?hp.opp:null;
+      if(!on.tc&&typeof hp.tc==="string"&&tcParse(hp.tc)){on.tc=hp.tc;on.clock=newClock(tcParse(hp.tc))}
       const hr=+hp.r||1;
       if(hr!==on.r&&hr>0){on.r=hr;resetRound();changed=true}
     }
@@ -993,8 +1060,10 @@ function sync(peers){
     const theirColor=on.role==="host"?other(on.hostC):on.hostC;
     if(on.color)adoptMoves(p.mv,theirColor,on.role==="guest"&&game.history().length===0&&!!p.mv);
     else adoptMoves(p.mv,null,true);
-    if(game.history().length!==before){changed=true;on.offer=""}
-    if(!on.res&&(p.res==="1-0"||p.res==="0-1"||p.res==="1/2-1/2")){on.res=p.res;on.why=p.why==="draw"?"draw":"resign";changed=true}
+    if(game.history().length!==before){changed=true;on.offer="";
+      if(on.clock){const n=game.history().length;if(+p.tn===n&&typeof p.tl==="number"&&isFinite(p.tl))on.clock.left[theirColor]=Math.max(0,Math.min(p.tl,on.clock.base*4));on.clock.ts=n>=2?Date.now():0}}
+    if(!on.res&&(p.res==="1-0"||p.res==="0-1"||p.res==="1/2-1/2")){on.res=p.res;on.why=p.why==="draw"?"draw":p.why==="time"?"time":"resign";changed=true}
+    takeChat(p.ch,peerKey(cp));
     on.theirOffer=p.offer==="w"||p.offer==="b"?p.offer:"";
     if(on.role==="host"&&isOver()&&on.rm===on.r&&+p.rm===on.r){on.r++;on.hostC=other(on.hostC);resetRound();changed=true}
   }else on.theirOffer="";
@@ -1004,6 +1073,136 @@ function sync(peers){
   if(isOver()&&!shownOver)finish();
 }
 function pushMove(){on.offer="";publish();if(isOver()&&!shownOver)finish()}
+
+/* ---------- чат ---------- */
+const QUICK=["Привет!","Удачи!","Хороший ход!","Ой…","Думаю…","Спасибо за игру!","Ещё партию?"];
+function cleanMsgs(a){return Array.isArray(a)?a.filter(m=>m&&typeof m==="object"&&typeof m.x==="string"&&isFinite(+m.t)).slice(-30).map(m=>({t:+m.t,x:m.x.replace(/[\u0000-\u001f]/g," ").slice(0,200)})):[]}
+function chatUnread(){return st.mode==="online"&&on.code?(on.oppChat||[]).filter(m=>m.t>(on.readT||0)).length:0}
+function takeChat(raw,who){
+  const msgs=cleanMsgs(raw),first=!on.chatSeen;on.oppChat=msgs;on.chatSeen=true;
+  const newest=msgs.length?msgs[msgs.length-1]:null;
+  if(first){on.toastT=Math.max(on.readT||0,0);if(newest&&newest.t<=on.toastT)return}
+  if(newest&&newest.t>(on.toastT||0)){on.toastT=newest.t;if(!first||newest.t>(on.readT||0)){showToast(`${(on.names&&on.names[who])||"Соперник"}: ${newest.x}`);chime()}}
+}
+function sendChat(x){
+  x=(x||"").replace(/\s+/g," ").trim().slice(0,200);if(!x||!on.code||!on.color)return;
+  on.chat=(on.chat||[]).concat({t:Date.now(),x}).slice(-30);publish();renderChat();
+}
+let lastChatKey="";
+function renderChat(){
+  const show=st.mode==="online"&&!!on.code&&!!on.color;$("chatBox").hidden=!show;if(!show)return;
+  const oppName=(on.names&&on.names[on.role==="host"?on.opp:on.host])||"Соперник";
+  const all=(on.chat||[]).map(m=>({t:m.t,x:m.x,me:true})).concat((on.oppChat||[]).map(m=>({t:m.t,x:m.x,me:false}))).sort((a,b)=>a.t-b.t).slice(-40);
+  const key=all.map(m=>m.t+(m.me?"m":"o")).join(",")+oppName;
+  if(key!==lastChatKey){lastChatKey=key;const log=$("chatLog");log.textContent="";
+    for(const m of all){const d=document.createElement("div");d.className="msg"+(m.me?" me":"");if(!m.me){const b=document.createElement("b");b.textContent=oppName;d.appendChild(b)}d.appendChild(document.createTextNode(m.x));log.appendChild(d)}
+    log.scrollTop=1e6}
+  if(!$("chatQuick").childElementCount)$("chatQuick").innerHTML=QUICK.map(q=>`<button data-q="${q}">${q}</button>`).join("");
+  const n=chatUnread();$("chatBadge").hidden=!n;$("chatBadge").textContent=n;
+}
+function markChatRead(){if(!on.code)return;const last=(on.oppChat||[]).reduce((m,x)=>Math.max(m,x.t),0);if(last>(on.readT||0)){on.readT=last;saveGame();render()}}
+$("chatSend").onclick=()=>{sendChat($("chatIn").value);$("chatIn").value="";$("chatIn").focus()};
+$("chatIn").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();$("chatSend").click()}};
+$("chatIn").onfocus=markChatRead;
+$("chatQuick").onclick=e=>{const b=e.target.closest("button[data-q]");if(b)sendChat(b.dataset.q)};
+try{new IntersectionObserver(es=>{if(es.some(x=>x.isIntersecting)&&document.visibilityState==="visible")markChatRead()}).observe($("chatLog"))}catch(e){}
+let toastTm=0;
+function showToast(t){const el=$("toast");el.textContent=t;el.hidden=false;clearTimeout(toastTm);toastTm=setTimeout(()=>{el.hidden=true},4500)}
+$("toast").onclick=()=>{$("toast").hidden=true;if(st.mode==="online"){st.tab="game";render();$("chatBox").scrollIntoView({behavior:RM.matches?"auto":"smooth",block:"center"})}};
+function chime(){if(!st.sound)return;try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();const t=ac.currentTime,o=ac.createOscillator(),g=ac.createGain();o.type="sine";o.frequency.setValueAtTime(880,t);o.frequency.setValueAtTime(1320,t+.08);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.12,t+.01);g.gain.exponentialRampToValueAtTime(.0001,t+.25);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.26)}catch(e){}}
+
+/* ---------- часы: отрисовка и флажок ---------- */
+function renderClocks(){
+  const c=curClock(),show=!!c&&(st.mode!=="online"||(!!on.code&&!!on.opp));
+  $("clkTop").hidden=$("clkBot").hidden=!show;if(!show)return;
+  const bc=bottomColor(),top=bc==="w"?"b":"w";
+  for(const [k,col] of [["Top",top],["Bot",bc]]){
+    const v=clockLeft(c,col),el=$("clk"+k);
+    el.textContent=fmtClock(v);
+    el.classList.toggle("on",!!c.ts&&game.turn()===col&&!isOver());el.classList.toggle("low",v<20000);
+    el.setAttribute("aria-label",`${col==="w"?"Белые":"Чёрные"}: осталось ${fmtClock(v)}`);
+  }
+}
+function clockTick(){
+  const c=curClock();renderClocks();
+  if(!c||!c.ts||isOver())return;
+  const t=game.turn(),v=clockLeft(c,t);
+  if(st.mode==="online"){
+    if(!on.color||!on.opp||on.res)return;
+    // свой флажок решаю я сам; флажок соперника засчитываю с запасом на задержку связи
+    if((t===on.color&&v<=0)||(t!==on.color&&v<-4000)){c.left[t]=0;c.ts=0;on.res=t==="w"?"0-1":"1-0";on.why="time";computeData();publish();render();finish()}
+  }else if(v<=0){c.left[t]=0;c.ts=0;c.flag=t;stopAi();render();finish()}
+}
+setInterval(clockTick,200);
+
+/* ---------- задачи ---------- */
+const STARTER=[{"id":"s1","fen":"6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1","type":"mate1","title":"Мат по последней горизонтали"},{"id":"s2","fen":"r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR w KQkq - 4 4","type":"mate1","title":"Детский мат"},{"id":"s3","fen":"6rk/6pp/8/6N1/8/8/8/6K1 w - - 0 1","type":"mate1","title":"Спёртый мат"},{"id":"s4","fen":"7k/8/5K2/8/8/8/8/6Q1 w - - 0 1","type":"mate1","title":"Ферзь и король"},{"id":"s5","fen":"rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq g3 0 2","type":"mate1","title":"Дурацкий мат"},{"id":"s6","fen":"7k/7p/5N2/8/8/8/8/6RK w - - 0 1","type":"mate1","title":"Ладья и конь"},{"id":"s7","fen":"3r2k1/5ppp/8/8/8/8/5PPP/6K1 b - - 0 1","type":"mate1","title":"Мат по первой горизонтали"},{"id":"s8","fen":"4k3/8/4K3/8/8/8/8/7R w - - 0 1","type":"mate1","title":"Ладья и король"},{"id":"s9","fen":"k7/8/1K6/8/8/8/8/7R w - - 0 1","type":"mate1","title":"Ладья и король на краю"},{"id":"s10","fen":"6k1/5p1p/6pQ/8/8/8/1B6/6K1 w - - 0 1","type":"mate1","title":"Ферзь и слон по диагонали"},{"id":"s11","fen":"6k1/1b6/8/8/8/6Pq/5P1P/6K1 b - - 0 1","type":"mate1","title":"Ферзь и слон за чёрных"}];
+const PKEY="chess-puzzles-v1";
+let pz=null;
+function pzLoad(){try{const v=JSON.parse(localStorage.getItem(PKEY));if(v&&Array.isArray(v.list)&&v.solved&&typeof v.solved==="object")return v}catch(e){}return{list:[],solved:{},streak:0,best:0}}
+function pzSave(d){try{localStorage.setItem(PKEY,JSON.stringify(d))}catch(e){}}
+function pzAddMistake(fen,played,best,v){
+  const d=pzLoad();if(d.list.some(p=>p.fen===fen))return;
+  d.list.unshift({id:"m"+Date.now().toString(36)+Math.random().toString(36).slice(2,5),fen,type:"best",played,best,v,t:Date.now()});
+  d.list=d.list.slice(0,150);pzSave(d);
+}
+function pzAll(){return pzLoad().list.concat(STARTER)}
+function pzPick(){
+  const d=pzLoad(),all=pzAll(),cur=pz&&pz.id;
+  const fresh=all.filter(p=>!d.solved[p.id]&&p.id!==cur);
+  if(fresh.length)return fresh[0];
+  const rest=all.filter(p=>p.id!==cur);return rest[Math.floor(Math.random()*rest.length)]||all[0];
+}
+function pzStart(p){
+  stopAi();if(!p)return;
+  const g=new Chess();if(!g.load(p.fen)){const d=pzLoad();d.list=d.list.filter(x=>x.id!==p.id);pzSave(d);return pzStart(STARTER[0])}
+  pz=Object.assign({},p,{tries:0,done:false,shown:false,side:g.turn()});st.pzId=p.id;
+  game=g;vCache.k="";sel=null;view=null;st.flip=false;st.marks={};st.bests={};shownOver=true;hintStep=0;hintData=null;
+  setCoach(p.type==="mate1"?"Мат в 1 ход. Переберите все шахи: какой из них не оставляет королю ни одного поля?":
+    `Эту позицию вы уже видели в своей партии. Тогда вы сыграли ${p.played} — тренер назвал это «${(VERD[p.v]||VERD.mist)[0].toLowerCase()}». Найдите ход сильнее.`,null,false);
+  render();
+}
+function pzSolution(){
+  if(!pz)return null;const ms=game.moves({verbose:true});
+  if(pz.type==="mate1")return ms.find(m=>{game.move(m);const r=game.in_checkmate();game.undo();return r})||null;
+  return ms.find(m=>m.san===pz.best)||null;
+}
+async function pzMove(m,dragged){
+  if(!pz||pz.done)return;
+  const fenBefore=game.fen(),mv=game.move(m);if(!mv)return;
+  sel=null;pendingAnim=Object.assign({},mv,{noSlide:!!dragged});busy=true;render();
+  const my=token;let ok=false;
+  if(game.in_checkmate())ok=true;
+  else if(pz.type!=="mate1"){try{const an=await eng("analyze",fenBefore,mv.san);ok=!!an&&(an.rank===1||an.loss<=40)}catch(e){ok=mv.san===pz.best}}
+  if(my!==token)return;busy=false;
+  const d=pzLoad();
+  if(ok){
+    pz.done=true;hintStep=0;hintData=null;
+    if(!pz.shown){d.solved[pz.id]=Date.now();d.streak=(d.streak||0)+1;d.best=Math.max(d.best||0,d.streak)}
+    pzSave(d);
+    setCoach(pz.shown?`Именно так: ${mv.san}. Запомните этот приём.`:pz.type==="mate1"?`Верно! ${mv.san} — мат.${d.streak>1?` Серия: ${d.streak} подряд.`:""}`:`Верно! ${mv.san}.${pz.played?` В партии было ${pz.played} — теперь вы знаете, как надо.`:""}${d.streak>1?` Серия: ${d.streak} подряд.`:""}`,"best",false);
+  }else{
+    pz.tries++;d.streak=0;pzSave(d);
+    setCoach(pz.type==="mate1"?`${mv.san} — не мат. Ищите шах, после которого королю некуда уйти и нечем закрыться.`:`${mv.san} — есть ход сильнее. Проверьте шахи, взятия и угрозы — за себя и за соперника.`,"mist",false);
+    setTimeout(()=>{if(my===token&&pz&&!pz.done&&game.fen()!==fenBefore){game.undo();vCache.k="";render()}},900);
+  }
+  render();
+}
+function renderPuzzle(){
+  const d=pzLoad(),all=pzAll(),solved=all.filter(p=>d.solved[p.id]).length,mine=d.list.length;
+  if(!pz){$("pzTask").textContent="Задачи";return}
+  $("pzTask").textContent=pz.done?(pz.shown?"Решение показано":"Решено!"):`${game.turn()==="w"?"Белые":"Чёрные"}: ${pz.type==="mate1"?"поставьте мат в 1 ход":"найдите лучший ход"}`;
+  $("pzTask").className="pz-task"+(pz.done&&!pz.shown?" pz-ok":"");
+  $("pzSrc").textContent=pz.type==="mate1"?`Стартовый набор: ${pz.title||"мат в 1 ход"}`:`Из вашей партии${pz.t?" от "+new Date(pz.t).toLocaleDateString("ru-RU"):""}`;
+  $("pzHint").disabled=$("pzShow").disabled=pz.done;
+  $("pzNext").textContent=pz.done?"Следующая задача":"Пропустить";
+  $("pzStats").textContent=`Решено ${solved} из ${all.length} · серия ${d.streak||0} (рекорд ${d.best||0})`+(mine?` · из ваших партий: ${mine}`:" · сыграйте партию с тренером — ваши ошибки станут задачами");
+}
+$("pzHint").onclick=()=>{const s=pzSolution();if(!s||!pz||pz.done)return;hintData={from:s.from,to:s.to,san:s.san};hintStep=2;
+  setCoach(`Подсвечиваю фигуру, которой нужно ходить (${PNAME[game.get(s.from).type]} на ${s.from}). Куда?`,null,false);render()};
+$("pzShow").onclick=()=>{const s=pzSolution();if(!s||!pz||pz.done)return;pz.shown=true;hintData={from:s.from,to:s.to,san:s.san};hintStep=3;
+  const d=pzLoad();d.streak=0;pzSave(d);setCoach(`Решение: ${s.san}. Сделайте этот ход на доске и подумайте, почему он сильнейший.`,null,false);render()};
+$("pzNext").onclick=()=>pzStart(pzPick());
 function rematch(){
   if(!on.color||!isOver())return;
   on.rm=on.r;publish();setOnMsg("Ждём, пока соперник тоже нажмёт «Реванш»…");
@@ -1044,8 +1243,9 @@ function renderOnline(){
     else if(on.role==="guest"&&on.want&&!on.color&&on.online&&on.opp)setOnMsg("Оба места уже заняты — вы смотрите партию.");
     else if(on.role==="guest"&&on.want&&!on.color&&!on.online&&on.link==="ok")setOnMsg("Хозяин партии сейчас не на странице. Как только он её откроет, он посадит вас за доску автоматически.");
   }
-  if(msg&&on.color&&on.online&&on.opp&&/^(Отправьте|Хозяин)/.test(msg))setOnMsg("");
+  if(msg&&on.color&&on.opp&&/^(Отправьте|Хозяин|Ждём, пока хозяин)/.test(msg))setOnMsg("");
   if(msg&&on.online&&/^Хозяин/.test(msg))setOnMsg("");
+  renderChat();
 }
 function renderLobby(){
   if(st.mode!=="online"||on.code)return;
@@ -1077,7 +1277,7 @@ $("codeGo").onclick=()=>{
 $("codeIn").onkeydown=e=>{if(e.key==="Enter")$("codeGo").click()};
 $("nameIn").oninput=e=>{myName=e.target.value.replace(/\s+/g," ").slice(0,20);try{localStorage.setItem("chess-name",myName)}catch(_){}if(on.code)publish()};
 $("tabs").onclick=e=>{const b=e.target.closest("button[data-t]");if(!b)return;st.tab=b.dataset.t;if(st.tab==="coach")coachDot=false;render()};
-$("onCreate").onclick=()=>{if(!room){setOnMsg(NOROOM);render();return}joinOnline(newCode(),{host:st.human})};
+$("onCreate").onclick=()=>{if(!room){setOnMsg(NOROOM);render();return}joinOnline(newCode(),{host:st.human,tc:st.tc})};
 $("onCopy").onclick=async()=>{
   const url=$("onLink").value;
   if(navigator.share&&matchMedia("(pointer:coarse)").matches){try{await navigator.share({title:"Сыграем в шахматы?",text:"Сыграем в шахматы? Открой ссылку и нажми «Сесть за доску».",url});return}catch(e){}}
@@ -1090,13 +1290,16 @@ $("onDrawNo").onclick=()=>{on.declined=game.history().length;render()};
 addEventListener("hashchange",()=>{const c=hashCode();if(c&&c!==on.code)openGame(c,false)});
 
 /* ---------- сохранение при обновлении страницы ---------- */
-let hotT=0;function hot(){clearTimeout(hotT);hotT=setTimeout(()=>{try{localStorage.setItem("chess-state",JSON.stringify(Object.assign({},st,{pgn:st.mode==="online"?"":game.pgn()})))}catch(e){}},300)}
+let hotT=0;function hot(){clearTimeout(hotT);hotT=setTimeout(()=>{try{localStorage.setItem("chess-state",JSON.stringify(Object.assign({},st,{pgn:st.mode==="online"||st.mode==="puzzle"?"":game.pgn()})))}catch(e){}},300)}
 function start(d){
   if(d&&d.mode){
-    Object.assign(st,{mode:d.mode,human:d.human||"w",flip:!!d.flip,coach:d.coach!==false,threats:!!d.threats,marks:d.marks||{},bests:d.bests||{},recorded:!!d.recorded,sound:d.sound!==false,code:d.code||"",tab:d.tab||"game",lvl:Object.assign({claude:1,engine:1},d.lvl)});
+    Object.assign(st,{mode:d.mode,human:d.human||"w",flip:!!d.flip,coach:d.coach!==false,threats:!!d.threats,marks:d.marks||{},bests:d.bests||{},recorded:!!d.recorded,sound:d.sound!==false,code:d.code||"",tab:d.tab||"game",lvl:Object.assign({claude:1,engine:1},d.lvl),
+      tc:TCS.some(x=>x[0]===d.tc)?d.tc:"none",clock:d.clock&&d.clock.left&&isFinite(+d.clock.left.w)?d.clock:null,pzId:d.pzId||""});
     if(d.pgn&&d.mode!=="online"){try{game.load_pgn(d.pgn)}catch(e){game=new Chess()}}if(d.say)setSay(d.say);shownOver=game.game_over();
   }
   const hc=hashCode()||(st.mode==="online"&&st.code?st.code:null);
+  if(st.mode==="puzzle"&&!hc){pzStart(pzAll().find(p=>p.id===st.pzId)||pzPick());return}
+  if((st.mode==="engine"||st.mode==="two")&&!st.clock&&game.history().length===0)st.clock=newClock(tcParse(st.tc));
   if(hc)joinOnline(hc,{seat:false});else render();
   if(vsAI()&&game.turn()!==st.human&&!game.game_over())aiMove(null,0);
 }
